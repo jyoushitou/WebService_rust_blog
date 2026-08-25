@@ -1,32 +1,39 @@
 //Blog.rs
 use tokio::net::{TcpListener, TcpStream};
 
-use crate::NetServer;
-use crate::Utils::out;
+use common_rust::{NetServer, Utils};
 
 const LISTEN_ADDERS: &str = "0.0.0.0:60919";
 
 pub async fn listen() {
-    out::out_msg(&format!("正在监听{}端口，等待连接", LISTEN_ADDERS));
+    Utils::out::out_msg(&format!("正在监听{}端口，等待连接", LISTEN_ADDERS));
 
     //绑定端口
     let listen = match TcpListener::bind(LISTEN_ADDERS).await {
         Ok(l) => l,
         Err(e) => {
-            out::out_err(&format!("绑定失败：{}", e));
+            Utils::out::out_err(&format!("绑定失败：{}", e));
             return;
         }
     };
 
     loop {
-        //accept 返回Result，处理错误而非panic
-        match listen.accept().await {
-            Ok((sock, addr)) => {
-                out::out_msg(&format!("网关已经连接，{}", addr));
-                tokio::spawn(handle_connection(sock));
+        // 同时等待 accept 和退出信号
+        tokio::select! {
+            result = listen.accept() => {
+                match result {
+                    Ok((sock, addr)) => {
+                        Utils::out::out_msg(&format!("网关已经连接，{}", addr));
+                        tokio::spawn(handle_connection(sock));
+                    }
+                    Err(e) => {
+                        Utils::out::out_err(&format!("接受连接失败：{}", e));
+                    }
+                }
             }
-            Err(e) => {
-                out::out_err(&format!("接受连接失败：{}", e));
+            _ = Utils::exit::wait_exit_async() => {
+                Utils::out::out_msg("检测到退出信号，服务器停止监听");
+                break;
             }
         }
     }
@@ -37,7 +44,7 @@ async fn handle_connection(mut stream: TcpStream) {
         let (msg_id, msg) = match NetServer::read_frame(&mut stream).await {
             Ok(v) => v,
             Err(e) => {
-                out::out_err(&format!("读取失败：{}", e));
+                Utils::out::out_err(&format!("读取失败：{}", e));
                 break;
             }
         };
@@ -50,11 +57,11 @@ async fn handle_connection(mut stream: TcpStream) {
 
         // 用 NetServer 的帧协议回数据
         if let Err(e) = NetServer::write_frame(&mut stream, msg_id, json.as_bytes()).await {
-            out::out_err(&format!("回传失败: {}", e));
+            Utils::out::out_err(&format!("回传失败: {}", e));
             break;
         }
     }
-    out::out_msg("连接关闭");
+    Utils::out::out_msg("连接关闭");
 }
 
 // ============ mock 路由 ============
