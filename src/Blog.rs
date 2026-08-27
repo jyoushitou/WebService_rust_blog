@@ -74,10 +74,22 @@ async fn handle_connection(mut stream: TcpStream) {
 
 #[derive(serde::Serialize, serde::Deserialize)]
 struct ArticleHead {
+    #[serde(default)]
+    slug: String,
     title: String,
     date: String,
+    #[serde(default)]
     tags: Vec<String>,
+    #[serde(default)]
     summary: String,
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct OldArticleHead {
+    title: String,
+    description: String,
+    date: String,
+    lastmod: String,
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -86,17 +98,45 @@ struct ArticleData {
     content: String,
 }
 
-//解析.md文件，获得头部
-fn parse_md(article: &str) -> Option<(ArticleHead, String)> {
+//解析.md文件，获得头部（default_slug：文件名，用于旧文件缺 slug 时兜底）
+fn parse_md(article: &str, default_slug: &str) -> Option<(ArticleHead, String)> {
     //检查是否以"---"开头
-    //如果不是，因为?会返回None
     let rest = article.strip_prefix("---")?;
-    //查找除第一次出现的下一个"---"然后分隔成两段
-    let (meta, content) = rest.split_once("---")?;
-    //反序列化为结构体
-    let meta: ArticleHead = serde_yaml::from_str(meta.trim()).ok()?;
-    //返回头部和文本
-    Some((meta, content.trim().to_string()))
+    //查找第二个"---"，分成 YAML 头和正文
+    let (meta_raw, content) = rest.split_once("---")?;
+    let meta_raw = meta_raw.trim();
+
+    // 先尝试新格式解析（title/date/tags/slug/summary）
+    let mut head: ArticleHead = match serde_yaml::from_str(meta_raw) {
+        Ok(h) => h,
+        Err(_) => {
+            // ---- 新格式失败，再尝试旧格式 ----
+            // 注意：old 解析失败时才返回 None，不是直接 ? 掉整个函数
+            let old: OldArticleHead = serde_yaml::from_str(meta_raw).ok()?;
+            ArticleHead {
+                slug: default_slug.to_string(),
+                title: old.title,
+                date: old.date,
+                tags: Vec::new(),
+                summary: old.description,
+            }
+        }
+    };
+
+    // 无论新旧，slug 为空时用文件名兜底
+    if head.slug.is_empty() {
+        head.slug = default_slug.to_string();
+    }
+
+    // 如果 summary 为空，尝试从旧格式的 description 补充
+    if head.summary.is_empty() {
+        if let Ok(old) = serde_yaml::from_str::<OldArticleHead>(meta_raw) {
+            head.summary = old.description;
+        }
+    }
+
+    // 返回头部和正文
+    Some((head, content.trim().to_string()))
 }
 
 //读取头部的数据
@@ -123,8 +163,10 @@ fn read_all_metas() -> Vec<ArticleHead> {
 
         //读取文件
         if let Ok(raw) = std::fs::read_to_string(&path) {
+            // 用文件名（去掉扩展名）作为缺 slug 时的兜底值
+            let default_slug = path.file_stem().and_then(|s| s.to_str()).unwrap_or("");
             //给头部赋值
-            if let Some((meta, _)) = parse_md(&raw) {
+            if let Some((meta, _)) = parse_md(&raw, default_slug) {
                 //加入到数组里
                 list.push(meta);
             }
@@ -141,7 +183,7 @@ fn read_article(slug: &str) -> Option<ArticleData> {
 
     //读取数据
     let raw = std::fs::read_to_string(&path).ok()?;
-    let (head, content) = parse_md(&raw)?;
+    let (head, content) = parse_md(&raw, slug)?;
 
     Some(ArticleData { head, content })
 }
@@ -150,27 +192,15 @@ fn read_article(slug: &str) -> Option<ArticleData> {
 fn route(cmd: &str) -> String {
     match cmd {
         // 文章列表
-        "GetArticleList" | "/api/articles" => {
+        "/api/articles/meta" => {
             let list = read_all_metas();
             serde_json::to_string(&list)
                 .unwrap_or_else(|_| r#"{"code":500,"msg":"json error"}"#.to_string())
         }
 
-        // 文章详情：GetArticle:hello-world
-        c if c.starts_with("GetArticle:") => {
-            let slug = c.trim_start_matches("GetArticle:").trim();
-            match read_article(slug) {
-                Some(detail) => serde_json::to_string(&detail)
-                    .unwrap_or_else(|_| r#"{"code":500,"msg":"json error"}"#.to_string()),
-                None => format!(
-                    r#"{{"code":404,"msg":"article not found","slug":"{}"}}"#,
-                    slug
-                ),
-            }
-        }
-
         // 文章详情：/api/articles/hello-world
         c if c.starts_with("/api/articles/") => {
+            //trim去除指定的字段，空着为去除空格
             let slug = c.trim_start_matches("/api/articles/").trim();
             match read_article(slug) {
                 Some(detail) => serde_json::to_string(&detail)
