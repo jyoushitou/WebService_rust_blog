@@ -1,19 +1,29 @@
+use std::fmt::format;
+
 //Blog.rs
 use tokio::net::{TcpListener, TcpStream};
 
 use common_rust::{NetServer, Utils};
 
+//proto
+use protobuf::Message;
+
+use crate::generated::get_articles;
+
 // 定义监听端口
-const LISTEN_ADDERS: &str = "0.0.0.0:60919";
+const LISTEN_IP: &str = "0.0.0.0";
 
 //博客的路由
 const ARTICLES_DIR: &str = "../BlogData/article";
 
-pub async fn listen() {
-    Utils::out::out_msg(&format!("正在监听{}端口，等待连接", LISTEN_ADDERS));
+pub async fn listen(listen_port: &str) {
+    Utils::out::out_msg(&format!("正在监听{}端口，等待连接", listen_port));
+
+    //构造端口
+    let listen_adders = format!("{}:{}", LISTEN_IP, listen_port);
 
     //绑定端口
-    let listen = match TcpListener::bind(LISTEN_ADDERS).await {
+    let listen = match TcpListener::bind(listen_adders).await {
         Ok(l) => l,
         Err(e) => {
             Utils::out::out_err(&format!("绑定失败：{}", e));

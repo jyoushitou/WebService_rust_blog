@@ -2,14 +2,20 @@
 
 mod Blog;
 
+mod generated;
+
+use std::string;
+
 use common_rust::Utils;
 
 #[tokio::main]
 async fn main() {
     Utils::out::out_msg("博客服务器启动！");
 
+    let port = "26913";
+
     // 启动服务器监听任务
-    let server_task = tokio::spawn(Blog::listen());
+    let server_task = tokio::spawn(Blog::listen(port));
 
     // 监听 Ctrl+C 信号，优雅退出
     match tokio::signal::ctrl_c().await {

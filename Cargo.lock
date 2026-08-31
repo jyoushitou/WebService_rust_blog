@@ -8,6 +8,7 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "common_rust",
+ "protobuf",
  "serde",
  "serde_json",
  "serde_yaml",
@@ -270,6 +271,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "paste"
+version = "1.0.15"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "57c0d7b74b563b49d38dae00a0c37d4d6de9b432382b2892f0574ddcae73fd0a"
+
+[[package]]
 name = "pin-project-lite"
 version = "0.2.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -282,6 +289,27 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "985e7ec9bb745e6ce6535b544d84d6cd6f7ad8bd711c398938ae983b91a766d9"
 dependencies = [
  "unicode-ident",
+]
+
+[[package]]
+name = "protobuf"
+version = "4.33.4-release"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "57edb1b8dfbbf7a03efadec3f8ebd3f315d30c57ac2228d0170a804564325ecf"
+dependencies = [
+ "cc",
+ "paste",
+ "protobuf-macros",
+]
+
+[[package]]
+name = "protobuf-macros"
+version = "4.33.4-release"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "75cf214f82099a0f54f8e94297aefa2713350e98c0386b73e46c3c8f4b522d04"
+dependencies = [
+ "quote",
+ "syn 2.0.119",
 ]
 
 [[package]]
